@@ -29,12 +29,14 @@ El sistema automatiza ese trabajo con tres principios:
 
 | Nombre | Matrícula | Usuario de GitHub | Frente |
 |---|---|---|---|
-| | | AleanReynoso | Agente Consulta |
-| | | Marioooba | Agente Detección / Normativo y corpus (RAG) |
-| | | | Agente Detección / Normativo y corpus (RAG) |
-| | | MichelleRergisN | Agente Reportes |
-| Ana Paula Moreno | | | Orquestador (LangGraph) |
-| Emiliano Caballero | | | Backend, front, despliegue e integración |
+| Alean Reynoso| A01800849 | AleanReynoso | Agente Consulta |
+| Mario Alberto Pérez | A01799928| Marioooba | Agente Detección / Normativo y corpus (RAG) |
+|Aarón Ramírez Pulido | A01749666|apachai-aaron | Agente Detección / Normativo y corpus (RAG) |
+|Michelle Rergis |A01798576 | MichelleRergisN | Agente Reportes |
+| Ana Paula Moreno |A01751886 | anapauuu31 | Orquestador (LangGraph) |
+| Violeta Daniela Ávila | A01753312 | A01753312 | Front end y cognito |
+| Emilio Torres Paul | A01753010 | a01753010-ui| Frontend |
+| Emiliano Caballero | A01749050| wolvg2 | Backend, despliegue e integración |
 
 ## Arquitectura
 
@@ -103,6 +105,7 @@ Las versiones exactas están en [requirements.txt](requirements.txt),
 
 ### Prompts y agentes
 
+- **Todos los prompts del sistema y de desarrollo, con su texto:** [docs/prompts.md](docs/prompts.md).
 - Prompt del Agente Consulta: [agents/consulta/prompt.py](agents/consulta/prompt.py), con
   ejemplos de [eval/examples.yaml](eval/examples.yaml) y el golden set
   [eval/golden_set.yaml](eval/golden_set.yaml).
@@ -115,6 +118,7 @@ Las versiones exactas están en [requirements.txt](requirements.txt),
 
 | Documento | Tema |
 |---|---|
+| [docs/prompts.md](docs/prompts.md) | Prompts que el sistema envía al modelo y prompts usados durante el desarrollo |
 | [docs/guia-entorno-local.md](docs/guia-entorno-local.md) | Guía detallada del entorno local: base, ETL, RAG, clientes LLM, telemetría y benchmark |
 | [docs/api.md](docs/api.md) y [docs/contratos/](docs/contratos/README.md) | Endpoints y reglas de negocio (estados del caso, bitácora, decisiones, reportes, autenticación) |
 | [docs/diccionario_datos.md](docs/diccionario_datos.md) | Diccionario de la capa `clean`, linaje y calidad |
