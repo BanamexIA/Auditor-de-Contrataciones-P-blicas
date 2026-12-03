@@ -1,350 +1,242 @@
-# Auditor de Contrataciones Públicas
+# Agente Auditor de Contrataciones Públicas
 
-Base del entorno para el avance de datos y evaluación de modelos. Este avance
-trata los resultados como señales de riesgo, no como determinaciones de fraude,
-corrupción o responsabilidad legal.
+Sistema de agentes de IA que convierte una pregunta en lenguaje natural sobre contrataciones
+públicas de México en un **caso auditable**: consulta los datos con SQL de solo lectura, revisa
+su calidad, detecta señales de riesgo con reglas explicables, recupera la norma vigente a la
+fecha del contrato y genera un reporte PDF con sus citas verificadas. Un auditor humano decide
+cada señal y todo queda en una bitácora que solo crece.
+
+Reto Banamex × Tecnológico de Monterrey, TC3009C (Opción 2: Data Steward agéntico).
+
+> **Las señales son indicios para revisión humana, no determinaciones de fraude, corrupción o
+> responsabilidad legal.**
+
+## Propósito
+
+Revisar contrataciones públicas es lento y manual: los datos están repartidos entre ComprasMX,
+CompraNet histórico y el listado 69-B del SAT, y tienen problemas de calidad. Un analista tiene
+que cruzar las fuentes, detectar patrones de riesgo, encontrar la norma aplicable y documentar
+todo. Un LLM de chat no sirve para esto en un banco porque inventa datos y citas y no deja rastro.
+
+El sistema automatiza ese trabajo con tres principios:
+
+- **Lo crítico es determinista.** El LLM solo redacta el SQL y el texto del reporte; la detección
+  son reglas con umbral y las citas se verifican contra el texto recuperado.
+- **Bloquear antes que adivinar.** Si falta información, el caso se detiene con un motivo claro.
+- **Todo es trazable.** Cada SQL, llamada al modelo, norma citada y decisión queda en la bitácora.
+
+## Integrantes del equipo
+
+| Nombre | Matrícula | Usuario de GitHub | Frente |
+|---|---|---|---|
+| | | AleanReynoso | Agente Consulta |
+| | | Marioooba | Agente Detección / Normativo y corpus (RAG) |
+| | | | Agente Detección / Normativo y corpus (RAG) |
+| | | MichelleRergisN | Agente Reportes |
+| Ana Paula Moreno | | | Orquestador (LangGraph) |
+| Emiliano Caballero | | | Backend, front, despliegue e integración |
+
+## Arquitectura
+
+![Arquitectura](Arquitectura.png)
+
+```
+Navegador (auditor) ──► Flask: API + front React compilado (mismo origen)
+                          ├─ Autenticación: Cognito (OIDC) o login local + rol en la base
+                          ├─ Orquestador LangGraph: consulta → calidad → detección →
+                          │                         normativo → reporte → en revisión
+                          ├─ Agente Consulta   (LLM → SQL validado; rol agent_ro)
+                          ├─ Agente Detección  (4 reglas con umbrales en la base)
+                          ├─ Agente Normativo  (RAG híbrido: pgvector + texto completo)
+                          ├─ Agente Reportes   (PDF + verificador de citas + SHA-256)
+                          └─ Servidor MCP      (herramientas gobernadas con bitácora)
+                        PostgreSQL + pgvector: clean.* (datos), audit.* (casos, bitácora,
+                          señales, decisiones), rag.* (normas), config.*, telemetry.*
+Laptops del equipo (Ollama: qwen2.5:7b + nomic-embed-text) por red privada Tailscale
+S3 (o disco local): reportes PDF
+```
+
+Detalle y decisiones de diseño: [ARQUITECTURA.md](ARQUITECTURA.md),
+[docs/arquitectura-data-steward.md](docs/arquitectura-data-steward.md) y
+[docs/resumen-proyecto-pitch.md](docs/resumen-proyecto-pitch.md).
+
+## Tecnologías
+
+| Capa | Tecnología |
+|---|---|
+| Backend y API | Python 3.12, Flask 3.1, SQLAlchemy 2.0, psycopg 3 |
+| Orquestación de agentes | LangGraph 1.2, servidor MCP (`mcp` 2.3) |
+| Modelos | Ollama local: `qwen2.5:7b` (generación) y `nomic-embed-text` (embeddings) |
+| Validación de SQL | sqlglot |
+| Base de datos | PostgreSQL 17 con pgvector (imagen `pgvector/pgvector:pg17`) |
+| Reportes | ReportLab, pydantic |
+| Front-end | React 18, TypeScript 5.6, Vite 5, pdf.js, `react-oidc-context` |
+| Autenticación | Amazon Cognito (OIDC, PyJWT) con login local de respaldo |
+| Infraestructura | Docker Compose, AWS EC2 y S3 (AWS Academy), Tailscale |
+
+Las versiones exactas están en [requirements.txt](requirements.txt),
+[backend/requirements.txt](backend/requirements.txt) y
+[frontend/package.json](frontend/package.json).
+
+## Estructura del repositorio
+
+| Carpeta | Contenido |
+|---|---|
+| [backend/](backend/) | API Flask: casos, bitácora, decisiones, usuarios y autenticación, registro de laptops (`agentes`), orquestador LangGraph, servidor MCP (`herramientas`), reportes y almacén, prueba de carga |
+| [agents/consulta/](agents/consulta/) | Agente Consulta: prompt, validador de SQL, cobertura de las fuentes y conceptos fuera de alcance |
+| [agente_deteccion/](agente_deteccion/) | Agente Detección: reglas de riesgo, umbrales, ranking y ficha de señal, con sus pruebas |
+| [agente_reporte/](agente_reporte/) | Agente Reportes: redactor, plantilla PDF y verificador de citas, con sus pruebas |
+| [rag/](rag/) | Corpus normativo oficial (PDF y fragmentos JSONL con vigencia), fragmentador y búsqueda híbrida |
+| [llm/](llm/) | Clientes de LLM (Ollama y proveedor cloud solo para benchmark) |
+| [telemetry/](telemetry/) | Telemetría de llamadas al modelo (tokens, latencia, GPU) |
+| [etl/](etl/) | Carga raw → staging → clean y migraciones SQL numeradas (`etl/sql/`) |
+| [init/](init/) | SQL de inicialización de PostgreSQL (esquemas, roles y extensiones) |
+| [eval/](eval/) | Casos de evaluación (golden set, consulta, detección, escenario completo), runners y resultados versionados en `eval/results/` |
+| [tests/](tests/) | Pruebas automatizadas del backend, agentes, RAG, ETL y evaluación |
+| [frontend/](frontend/) | Aplicación web del auditor (chat, visor de reporte, señales, casos, bitácora) |
+| [agent_host/](agent_host/) | Verificación de una laptop como motor de inferencia |
+| [deploy/](deploy/) | Scripts de arranque, respaldo y restauración en EC2 |
+| [scripts/](scripts/) | Utilidades: aplicar migraciones, verificar datos, probar la API |
+| [data/](data/) | Instrucciones para descargar las fuentes públicas (los CSV no se versionan) |
+| [docs/](docs/) | Documentación técnica (ver abajo) |
+| `muestra.json` | 500 contratos reales de datos abiertos usados como fixture de pruebas |
+
+### Prompts y agentes
+
+- Prompt del Agente Consulta: [agents/consulta/prompt.py](agents/consulta/prompt.py), con
+  ejemplos de [eval/examples.yaml](eval/examples.yaml) y el golden set
+  [eval/golden_set.yaml](eval/golden_set.yaml).
+- Redacción del reporte: [agente_reporte/agente_reporte/redactor.py](agente_reporte/agente_reporte/redactor.py).
+- Flujo del orquestador: [backend/orquestador/grafo.py](backend/orquestador/grafo.py) y
+  [docs/orquestador.md](docs/orquestador.md).
+- Herramientas MCP: [backend/herramientas/](backend/herramientas/) y [docs/mcp.md](docs/mcp.md).
+
+### Documentación técnica
+
+| Documento | Tema |
+|---|---|
+| [docs/guia-entorno-local.md](docs/guia-entorno-local.md) | Guía detallada del entorno local: base, ETL, RAG, clientes LLM, telemetría y benchmark |
+| [docs/api.md](docs/api.md) y [docs/contratos/](docs/contratos/README.md) | Endpoints y reglas de negocio (estados del caso, bitácora, decisiones, reportes, autenticación) |
+| [docs/diccionario_datos.md](docs/diccionario_datos.md) | Diccionario de la capa `clean`, linaje y calidad |
+| [docs/umbrales.md](docs/umbrales.md) | Umbrales de las reglas de detección |
+| [docs/despliegue.md](docs/despliegue.md), [docs/guia-front-ec2.md](docs/guia-front-ec2.md) | Despliegue en AWS |
+| [docs/guia-agente-laptop.md](docs/guia-agente-laptop.md) | Prestar una laptop como motor de inferencia |
+| [docs/guia-cognito.md](docs/guia-cognito.md) | Inicio de sesión con Cognito |
+| [docs/comparativa_modelos.md](docs/comparativa_modelos.md) | Comparativa de modelos |
+| [docs/planeacion/](docs/planeacion/) | Planes de avance y de tareas usados durante el desarrollo |
 
 ## Requisitos
 
-- Docker Desktop con Docker Compose v2.
-- Git.
+- Docker Desktop con Docker Compose v2 y Git.
+- Python 3.12 (para ETL, carga del corpus, evaluación y pruebas fuera de Docker).
+- Node.js 18+ solo si se desarrolla el front con recarga en caliente (la imagen de Docker ya lo compila).
+- [Ollama](https://ollama.com/) en una laptop, idealmente con GPU NVIDIA de 6 GB de VRAM o más
+  (con CPU funciona, unas 7 veces más lento).
+- Las fuentes de datos públicas (ver [data/README.md](data/README.md)).
 
-Para compartir la base con el equipo usando AWS Academy, consulta la
-[guía de despliegue de bajo costo](docs/despliegue.md#ruta-recomendada-compartir-la-base-con-aws-academy).
+## Instalación y ejecución
 
-## Levantar el entorno desde cero
+Resumen del camino local. Cada paso está detallado en
+[docs/guia-entorno-local.md](docs/guia-entorno-local.md).
 
-1. Copia `.env.example` a `.env` y configura contraseñas locales únicas:
+1. **Configurar variables.** Copia la plantilla y cambia todas las contraseñas y `AUTH_SECRET`:
 
    ```powershell
    Copy-Item .env.example .env
+   python -c "import secrets; print(secrets.token_urlsafe(48))"   # valor para AUTH_SECRET
    ```
 
-   No subas `.env` ni reutilices estos valores de ejemplo en despliegues.
-2. Ejecuta:
+   `.env` está en `.gitignore`; no lo subas. Las variables de Cognito son opcionales: sin ellas
+   solo hay login local.
+
+2. **Levantar la base y el backend** (el backend sirve también el front compilado):
 
    ```powershell
    docker compose up -d --build
-   docker compose ps
+   .\scripts\init_db.ps1                 # aplica las migraciones de etl/sql/ en orden
+   Invoke-RestMethod http://localhost:5000/health
    ```
 
-   La primera inicialización crea `raw`, `staging`, `clean`, `rag`,
-   `telemetry` y `audit`, crea los roles `etl_user` y `agent_ro`, y habilita
-   `pgvector` y `unaccent`. Los servicios publican puertos solo en `localhost`.
-3. Verifica los servicios:
+3. **Cargar los datos.** Descarga los CSV a `data/raw/` y corre el ETL con la fecha real de descarga:
 
    ```powershell
-   Invoke-RestMethod http://localhost:5000/health
-   Invoke-RestMethod http://localhost:5000/health/db
-   docker compose exec db psql -U postgres -d auditor_contrataciones -c "SELECT extname FROM pg_extension WHERE extname = 'vector';"
-   docker compose exec db psql -U postgres -d auditor_contrataciones -c "SELECT extname FROM pg_extension WHERE extname = 'unaccent';"
+   python -m pip install -r requirements.txt -r backend/requirements.txt
+   python etl\run_etl.py --fecha-descarga AAAA-MM-DD --load-raw
    ```
 
-   Si cambiaste `POSTGRES_USER` o `POSTGRES_DB`, usa esos valores en el comando
-   `psql`.
-4. Para aplicar los SQL de `etl/sql/` en orden alfabético, también en una
-   instancia ya inicializada, ejecuta `.\scripts\init_db.ps1`. La primera
-   inicialización ya habilita pgvector; los scripts deben ser idempotentes
-   antes de aplicarlos nuevamente.
-   Para aplicar una sola migración numerada sin repetir transformaciones de
-   datos, indica el archivo exacto, por ejemplo
-   `.\scripts\init_db.ps1 -Only 09_audit.sql`.
+4. **Preparar Ollama y el corpus normativo:**
 
-La base persiste en `postgres_data`. Para detener los servicios sin borrar los
-datos, ejecuta `docker compose down`. No borres volúmenes para una
-reinicialización sin confirmar primero que no necesitas los datos almacenados.
+   ```powershell
+   ollama pull qwen2.5:7b
+   ollama pull nomic-embed-text
+   python -m rag.cli setup
+   Get-ChildItem rag\corpus\*.jsonl | ForEach-Object { python -m rag.cli ingest --jsonl $_.FullName }
+   ```
 
-Ollama no corre en Compose: debe instalarse en la laptop o equipo de inferencia.
-Para verificar la conexión desde el backend hacia Ollama, usa:
+5. **Crear un usuario y registrar una laptop de inferencia:**
 
-```powershell
-docker compose exec backend python -c "import urllib.request,os; print(urllib.request.urlopen(os.environ['AGENT_BASE_URL']+'/api/tags', timeout=5).read()[:200])"
-```
+   ```powershell
+   docker compose exec backend python -m backend.usuarios alta --usuario admin --rol admin
+   docker compose exec backend python -m backend.agentes alta --usuario admin --nombre <equipo-tailscale>
+   ```
 
-En Windows, el backend usa `AGENT_BASE_URL=http://host.docker.internal:11434`
-por defecto. Sigue [agent_host/README.md](agent_host/README.md) para probar
-Ollama localmente y configurar el acceso por Tailscale de forma restringida.
+   El nombre es el de la laptop en Tailscale; la laptop debe exponer Ollama a esa red
+   ([docs/guia-agente-laptop.md](docs/guia-agente-laptop.md)).
 
-## Uso de la base de datos en equipo
+6. **Usar el sistema** en `http://localhost:5000/`: inicia sesión, escribe una pregunta (por
+   ejemplo, *"Contratos de 2026 con proveedores en el listado 69-B"*), revisa la tabla y el SQL,
+   genera el reporte, decide las señales y consulta la bitácora.
 
-Para una prueba temporal, pueden conectarse a la base que ya tiene los datos
-en tu computadora. Así no necesitan volver a descargar los CSV. Sin embargo,
-el `docker-compose.yml` actual publica PostgreSQL solo en `localhost`
-(`127.0.0.1`), por lo que tus compañeros no pueden conectarse desde sus
-equipos con la configuración actual. `git pull` tampoco comparte la base ni
-el volumen Docker.
-
-Para habilitar acceso remoto hace falta configurar intencionalmente la red,
-PostgreSQL y el firewall del equipo anfitrión. Usen una red privada/VPN y
-permitan el acceso solo a los dispositivos o direcciones de los compañeros.
-No abran el puerto 5432 a Internet ni cambien el bind a todas las interfaces
-sin controles de acceso. Cada compañero debe conectarse usando la dirección
-privada/VPN de tu equipo, el puerto y una cuenta PostgreSQL con permisos
-mínimos; no compartas la contraseña de administrador ni el archivo `.env`.
-
-Para un uso continuo del equipo, es preferible mover la base a un servidor o
-servicio administrado con acceso privado. Si cada integrante usa su propia
-base local, los datos se deben transferir por un respaldo/restauración o
-cargar los CSV una vez en cada instancia.
-
-## Roles de base de datos
-
-- `etl_user`: puede crear objetos y escribir en `raw`, `staging`, `clean` y
-  `rag`.
-- `agent_ro`: tiene `USAGE` solo en `clean` y `rag`, y `SELECT` en sus tablas;
-  no puede crear objetos ni escribir. La conexión de la futura herramienta SQL
-  debe usar este rol, no el ORM del backend.
-- El backend mínimo usa `etl_user` para su comprobación de conexión.
-
-El esquema `audit` contiene el DDL inicial de bitácora, reportes y registro de
-agentes. Aún no hay lógica de aplicación que escriba o administre esos
-registros; el script `09_audit.sql` no concede acceso a `agent_ro`.
-
-Los permisos por defecto de lectura para objetos futuros de `clean` y `rag`
-están configurados para objetos creados por `etl_user` o `postgres`. Si se
-crean objetos con otro rol propietario, hay que concederle también esos
-permisos por defecto.
-
-## Ollama
-
-Instala Ollama fuera de Docker en la laptop o equipo dedicado. Los modelos se
-descargan y administran desde ese equipo:
+### Pruebas y evaluación
 
 ```powershell
-ollama pull nomic-embed-text
-ollama list
+python -m pip install pytest
+python -m pytest -q
 ```
 
-Configura `AGENT_BASE_URL` para el backend y
-`OLLAMA_EMBED_BASE_URL` para las herramientas locales de embeddings. El
-backend en Docker Desktop llega al Ollama del host por
-`http://host.docker.internal:11434`; los procesos Python ejecutados en la
-laptop usan `http://localhost:11434`. No publiques el puerto de Ollama en
-Internet; para acceso remoto usa Tailscale y el firewall del equipo.
-
-## Fase 5B: pgvector y recuperación RAG
-
-La extensión `vector` se habilita durante la inicialización. Para crear las
-tablas de metadatos de RAG y configurar los permisos en una base existente,
-ejecuta primero:
+La suite (618 pruebas al 2 de diciembre de 2026) usa dobles de prueba y `muestra.json`; no
+necesita base de datos ni Ollama. Las evaluaciones con modelo y base reales están en
+[eval/](eval/):
 
 ```powershell
-.\scripts\init_db.ps1
+python -m eval.run_benchmark --validate-only        # valida el golden set sin conectarse
+python -m eval.run_consulta                          # casos del Agente Consulta
+python -m eval.run_deteccion                         # casos de detección
+python -m eval.run_escenario                         # escenario completo de punta a punta
 ```
 
-El flujo de embeddings usa `nomic-embed-text` por defecto. Ollama debe estar
-activo; descarga ese modelo una vez y descubre su dimensión real desde su API:
+Los resultados de las corridas usadas en el análisis están en [eval/results/](eval/results/).
 
-```powershell
-ollama pull nomic-embed-text
-python -m rag.cli setup
-```
+## Seguridad y datos
 
-`setup` registra el modelo y la dimensión observada, crea `rag.chunks` con el
-tipo `vector(N)` correspondiente y el índice HNSW coseno. Para probar con
-normatividad real, prepara de 5 a 10 fragmentos literales en
-`rag/samples/normas.jsonl` siguiendo
-[`rag/samples/README.md`](rag/samples/README.md); no se incluyen textos legales
-de muestra inventados. Luego carga los fragmentos y ejecuta cinco consultas:
+- No se versionan secretos: `.env` está ignorado y [.env.example](.env.example) solo trae
+  valores de ejemplo que deben cambiarse. En AWS, las credenciales salen del rol de la instancia.
+- El SQL generado por el modelo se ejecuta con el rol `agent_ro` (solo lectura), en una
+  transacción `READ ONLY`, sobre vistas permitidas y con `LIMIT`.
+- Los modelos corren en laptops del equipo: ningún dato se envía a un proveedor de IA externo.
+- Los datos de contratos son **datos abiertos** publicados por el gobierno federal (ComprasMX,
+  CompraNet y SAT). Algunos proveedores son personas físicas, por lo que incluyen nombre y RFC;
+  se usan solo para el análisis y las pruebas. Los CSV completos no se incluyen en el repositorio.
+- El corpus normativo son leyes y reglamentos oficiales publicados por la Cámara de Diputados.
 
-```powershell
-python -m rag.cli ingest --jsonl rag\samples\normas.jsonl --sample
-python -m rag.cli benchmark
-```
+## Limitaciones conocidas
 
-El benchmark genera `rag/results/embedding_retrieval.csv`, que no se versiona.
-La muestra actual contiene seis fragmentos de ambas versiones. El CSV conserva
-versión, vigencia, hash, PDF local y cita por artículo/página; la revisión de
-relevancia está registrada en [docs/comparativa_modelos.md](docs/comparativa_modelos.md).
-La configuración local para el cliente de embeddings está en
-`OLLAMA_EMBED_BASE_URL` y `OLLAMA_EMBEDDING_MODEL` dentro de `.env`; el valor
-predeterminado de la URL es `http://localhost:11434`.
+- **Umbrales provisionales:** los de las reglas de detección los propuso el equipo y falta
+  validarlos con expertos del socio formador ([docs/umbrales.md](docs/umbrales.md)).
+- **Alcance de las fuentes:** no registran pagos, sanciones ni modificaciones de contratos; el
+  sistema lo declara en lugar de responder.
+- **Corpus:** falta el reglamento de la LAASSP de 2010; el texto de la LOPSRM es el consolidado vigente.
+- **Listas grandes:** cada caso analiza hasta 200 contratos y avisa el total; para universos
+  grandes hay que acotar la pregunta por institución, proveedor o periodo.
+- **Interpretación de campos:** algunos campos de las fuentes siguen *por confirmar*
+  ([docs/preguntas_socio_formador.md](docs/preguntas_socio_formador.md)) y la clasificación de
+  tipos de procedimiento es preliminar.
+- **Inferencia:** el flujo completo necesita al menos una laptop con Ollama registrada por su
+  nombre en Tailscale; con CPU un caso tarda unos 5 minutos contra ~45 s con GPU.
+- **Infraestructura académica:** el despliegue usa AWS Academy (credenciales y recursos
+  temporales). En producción, TI operaría los motores de inferencia y la URL.
 
-## Fase 6: clientes LLM
+## Historial
 
-El paquete `llm` proporciona una interfaz `generate(system, prompt,
-temperature=0.0)` común a Ollama y un proveedor cloud compatible con la API de
-Chat Completions de OpenAI. Ollama lee `AGENT_BASE_URL` y `AGENT_MODEL`; en
-Docker, la URL predeterminada es `http://host.docker.internal:11434`. Configura
-la URL con el nombre o dirección Tailscale del equipo en despliegue. El cliente
-devuelve texto, conteos de tokens reportados por el proveedor y latencia medida
-de extremo a extremo.
-
-El cliente cloud solo sirve como referencia de benchmark: no se invoca desde el
-cliente Ollama ni es un fallback automático. Para activarlo, configura en `.env`
-un modelo habilitado para tu cuenta y una clave válida:
-
-```dotenv
-CLOUD_BASE_URL=https://api.openai.com/v1/chat/completions
-CLOUD_MODEL=<modelo habilitado>
-CLOUD_API_KEY=<clave privada>
-```
-
-La clave no debe compartirse ni versionarse. Sin clave o modelo configurados,
-`CloudClient` falla con un mensaje explícito. Para ejecutar sus pruebas con
-mocks:
-
-```powershell
-python -m unittest tests.test_llm_clients
-```
-
-## Fase 6B: telemetría
-
-Las llamadas `generate()` de ambos clientes quedan instrumentadas. El backend
-guarda tokens, latencia, agente, proveedor/modelo, cuantización y versión de
-Ollama en `telemetry.llm_calls`; no guarda prompts ni respuestas. El tiempo al
-primer token es una estimación a partir de `total_duration` y `eval_duration`
-de Ollama; queda `null` si el proveedor no lo reporta. Para aplicar idempotentemente la tabla a una BD ya
-inicializada:
-
-```powershell
-.\scripts\init_db.ps1
-```
-
-En una laptop, Ollama se ejecuta localmente y no requiere PostgreSQL: el
-decorador guarda CSV local. Desde la raíz, configura el modelo y ejecuta:
-
-```powershell
-$env:AGENT_BASE_URL = "http://localhost:11434"
-$env:AGENT_MODEL = "qwen2.5:7b"
-python agent_host\check_agent.py
-```
-
-El script mide GPU/VRAM durante la generación con `nvidia-smi`; sin GPU NVIDIA
-ambos valores quedan `null`. Para usar otro modelo, indica el nombre exacto de
-`ollama list`. Ver
-[`agent_host/README.md`](agent_host/README.md) para detalles. Las filas del
-backend se pueden exportar a CSV con:
-
-```powershell
-$env:TELEMETRY_SINK = "database"
-python -m telemetry --output telemetry\results\llm_calls_export.csv
-```
-
-Ejecuta ese comando desde el host con los datos de conexión a PostgreSQL de
-`.env` y `TELEMETRY_SINK=database`; para exportar las llamadas locales cambia
-el sink a `csv`. `agent_host\check_agent.py` siempre guarda en CSV y no necesita
-acceso a PostgreSQL.
-
-## Fase 7: benchmark reproducible
-
-El golden set está en `eval/golden_set.yaml`; contiene 20 preguntas con SQL
-de referencia, notas de cobertura y dificultad. Antes de ejecutar modelos o
-conectar a la base, valida el YAML y que cada SQL pase el analizador:
-
-```powershell
-python -m pip install -r requirements.txt
-python -m eval.run_benchmark --validate-only
-```
-
-Para el benchmark completo, inicia PostgreSQL con las vistas aprobadas
-actualizadas y permisos `SELECT` para `agent_ro`. Ollama debe estar accesible
-desde esta máquina y tener dos modelos locales instalados, idealmente uno de
-7–8B y otro mayor si el hardware lo permite. Configura los nombres exactos,
-el proveedor cloud y sus precios vigentes en `.env`; el runner no inventa
-tarifas:
-
-```dotenv
-BENCHMARK_OLLAMA_MODELS=qwen2.5:7b,qwen2.5:14b
-CLOUD_MODEL=<modelo habilitado>
-CLOUD_API_KEY=<clave privada>
-CLOUD_INPUT_USD_PER_1M_TOKENS=<precio vigente de entrada>
-CLOUD_OUTPUT_USD_PER_1M_TOKENS=<precio vigente de salida>
-```
-
-Después ejecuta desde la raíz:
-
-```powershell
-python -m eval.run_benchmark
-```
-
-El proceso consulta los comentarios de las vistas para construir el contexto,
-calcula primero los resultados de referencia y compara filas/columnas
-normalizadas, no el texto SQL. Solo permite `SELECT` de las dos vistas
-aprobadas, `LIMIT` de 1 a 200, transacción PostgreSQL `READ ONLY` y timeout
-de 60 segundos (las agregaciones sobre el histórico completo pueden exceder
-10 segundos). Repite cada caso tres veces y mide concurrencia 1/2/4/8.
-Las credenciales de la consulta se toman exclusivamente de
-`AGENT_RO_USER`/`AGENT_RO_PASSWORD`; no se usa el usuario ETL para ejecutar
-SQL generado.
-
-Cada corrida crea un subdirectorio ignorado por Git dentro de
-`eval/results/` con `summary.md`, tablas CSV de detalle/resumen/concurrencia,
-metadatos de hardware y resultados de embeddings. El costo cloud queda como
-estimación basada en los precios configurados. La calidad de recuperación RAG
-queda explícitamente “no medida” hasta que
-`rag/test_queries.json` incluya etiquetas `articulos_relevantes` revisadas por
-humanos. Si aún no hay índice RAG disponible, se puede ejecutar
-`python -m eval.run_benchmark --skip-embeddings`; esto no reemplaza la medición
-de embeddings requerida para cerrar la fase. La ejecución completa requiere
-tarifas de entrada y salida configuradas; si faltan, se detiene antes de
-generar llamadas cloud para no presentar un costo inventado.
-
-## Etapas de ETL
-
-El punto de entrada para staging, reconstrucción de `clean` y transformaciones
-de Fase 4B es `etl/run_etl.py`. La fecha real de descarga es obligatoria; no se
-deduce de la fecha en que los archivos se cargaron a PostgreSQL:
-
-```powershell
-python etl\load_raw.py --dry-run
-python etl\run_etl.py --fecha-descarga 2026-10-25 --dry-run
-python etl\run_etl.py --fecha-descarga 2026-10-25
-```
-
-La fecha del primer ejemplo es ilustrativa: reemplázala por la fecha real de
-descarga. Para cambiar el límite superior inclusivo de `fecha_inicio_valida`,
-indica `--fecha-inicio-maxima YYYY-MM-DD`; de lo contrario se conserva el valor
-de `clean.config_calidad`. Agrega `--load-raw` para volver a cargar los CSV de
-`data/raw/` antes de transformar; sin esa opción, el proceso usa las tablas
-raw ya cargadas. El modo `--dry-run` valida argumentos, archivos SQL y seed,
-sin escribir en la base.
-
-El pipeline conserva en `clean` las fechas de inicio vacías o ilegibles con
-`fecha_inicio_estado`; no las trata como motivo de rechazo. Verifica los
-conteos raw contra `clean` más `clean.contratos_excluidos`, tanto por fuente
-como por categoría de procedimiento. Las categorías siguen siendo
-“clasificación preliminar” mientras las reglas del seed tengan estado
-`pendiente`. Genera el reporte de calidad raw por archivo con:
-
-```powershell
-python etl\quality_report.py
-```
-
-La carga raw usa COPY en streaming para no materializar los CSV completos en
-memoria. Las transformaciones SQL numeradas se ejecutan desde `run_etl.py`;
-los scripts leen las variables de conexión desde `.env`. Asegúrate de que la
-base esté iniciada (`docker compose up -d db`).
-Los nombres de columnas raw se normalizan a identificadores de PostgreSQL de
-hasta 63 caracteres y se desambiguan cuando se repiten o colisionan al truncarse.
-Al recargar un CSV, el loader agrega a la tabla raw cualquier columna que falte
-en una tabla creada por una versión anterior del esquema, antes de truncar y
-recargar los datos.
-
-Consulta el [diccionario de datos de la capa clean](docs/diccionario_datos.md)
-para los tipos, significados, linaje, transformaciones, riesgos de calidad y
-consideraciones de privacidad de sus columnas.
-Después de cargar los datos, compara el esquema de PostgreSQL con el diccionario
-y revisa consultas de ejemplo sobre las vistas aprobadas:
-
-```powershell
-python scripts\verify_fase5.py
-```
-
-Las consultas agregadas para el muestreo de columnas, los cinco ejemplos de
-preguntas y la verificación de comentarios están en
-`scripts/check_fase5_muestreo.sql`, `scripts/consultas_fase5.sql` y
-`scripts/check_comentarios.sql`, respectivamente. Ejecútalas con un cliente
-PostgreSQL que tenga acceso de lectura a la base.
-
-La Fase 5B del RAG tiene instrucciones y formato de muestra en
-[`rag/samples/README.md`](rag/samples/README.md). La ingestión normativa exige
-fuente oficial, metadatos de versión y vigencia, hash SHA-256 del archivo y
-una fecha de contrato para cada búsqueda. No uses fragmentos de ejemplo como
-si fueran texto legal real.
-
-## Datos públicos
-
-Consulta [data/README.md](data/README.md) para las fuentes y la ubicación de los
-CSV originales. Los archivos se mantienen fuera del repositorio en
-`data/raw/`.
+El historial completo de cambios está en los commits y pull requests del repositorio. La rama
+`integracion-demo` reúne la versión integrada de todos los frentes.

@@ -75,6 +75,6 @@ modelo de embeddings de Ollama, cargar fragmentos normativos oficiales y medir
 consultas de similitud, respetando la vigencia normativa por fecha del
 contrato.
 
-**Archivos de referencia:** [`AVANCE_1_PLAN.md`](../AVANCE_1_PLAN.md),
+**Archivos de referencia:** [`AVANCE_1_PLAN.md`](planeacion/AVANCE_1_PLAN.md),
 [`ARQUITECTURA.md`](../ARQUITECTURA.md) y
 [`diccionario_datos.md`](./diccionario_datos.md).

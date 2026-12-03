@@ -32,7 +32,7 @@ La carpeta local se configura con `REPORTES_DIR` (en Docker, un volumen).
 
 | Tema | Decisión |
 |---|---|
-| Bucket | `REPORTES_S3_BUCKET` (staging: `auditor-reportes-banamexia`, `us-east-1`), privado, acceso público bloqueado |
+| Bucket | `REPORTES_S3_BUCKET` (en staging, un bucket del equipo en `us-east-1`), privado, acceso público bloqueado |
 | Credenciales | Rol de la instancia (LabRole) por la cadena estándar de boto3. **Nunca** claves en `.env` |
 | Cifrado | `ServerSideEncryption=AES256` en cada objeto |
 | Descarga | `/archivo` responde 302 a una URL prefirmada de 5 min con `Content-Disposition: inline` |

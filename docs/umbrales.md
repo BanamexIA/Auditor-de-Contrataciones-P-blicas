@@ -2,7 +2,7 @@
 
 Los umbrales viven en la tabla `config.umbrales` (migración `etl/sql/21_config_umbrales.sql`, ya incluida en `init/00-init.sql`).
 Cada fila tiene `valor`, `unidad`, `motivo` y `estado` (`provisional` o `confirmado`). Todos nacen **provisionales**:
-son valores propuestos por el equipo hasta que el socio formador los confirme (decisión 5 de `AVANCE_2_PLAN.md`).
+son valores propuestos por el equipo hasta que el socio formador los confirme (decisión 5 de [`AVANCE_2_PLAN.md`](planeacion/AVANCE_2_PLAN.md)).
 
 ## Cómo los usa el agente
 - Con `--desde-db` el agente los lee con `agent_ro` (solo lectura). Con `--parametros archivo.json` usa ese archivo (origen `archivo:...`).

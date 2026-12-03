@@ -7,7 +7,7 @@ contexto a una IA de código.
 
 El backend (pasos 2) y el front (paso 3) ya están hechos; falta configurar el pool y la EC2.
 
-**1. En la consola de Cognito, app client `6aho8eblqksfo6rp0ugavt02g`:**
+**1. En la consola de Cognito, app client del equipo (`<COGNITO_CLIENT_ID>`):**
 - *Allowed callback URLs* y *Allowed sign-out URLs*: `http://localhost:5173/` (con la barra final).
   Cuando el front tenga otra dirección, agregarla también.
 - *OAuth grant types*: Authorization code. *Scopes*: al menos `openid` y `email`.
@@ -16,9 +16,9 @@ El backend (pasos 2) y el front (paso 3) ya están hechos; falta configurar el p
 
 ```
 COGNITO_REGION=us-east-1
-COGNITO_USER_POOL_ID=us-east-1_PxxQF4rnG
-COGNITO_CLIENT_ID=6aho8eblqksfo6rp0ugavt02g
-COGNITO_DOMINIO=https://us-east-1pxxqf4rng.auth.us-east-1.amazoncognito.com
+COGNITO_USER_POOL_ID=us-east-1_XXXXXXXXX
+COGNITO_CLIENT_ID=<id-del-app-client>
+COGNITO_DOMINIO=https://<prefijo>.auth.us-east-1.amazoncognito.com
 ```
 
 **3. Dar de alta a cada persona en el sistema con su correo.** El pool inicia sesión con correo,

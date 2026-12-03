@@ -1,6 +1,6 @@
 # Arquitectura v2: Agente Auditor de Contrataciones Públicas
 
-> Versión regenerada tras las decisiones del equipo. Diagrama: `arquitectura_v2.png` (editable en `arquitectura_v2.dot`).
+> Versión regenerada tras las decisiones del equipo. Diagrama: `Arquitectura.png`.
 > Lo que está marcado como **PENDIENTE** son decisiones o datos que aún no están confirmados.
 
 ## 1. Decisiones vigentes y su implicación
@@ -18,7 +18,7 @@
 
 ## 2. Diagrama
 
-![Arquitectura v2](arquitectura_v2.png)
+![Arquitectura v2](Arquitectura.png)
 
 Versión en Mermaid (se renderiza en GitHub y en VS Code con la extensión):
 

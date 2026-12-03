@@ -2,7 +2,7 @@
 #
 # Los resultados esperados se calcularon ANTES de ejecutar el agente, a partir de las reglas del plan de trabajo
 # y de los criterios de diseño (campo `calculo` de cada caso). Los umbrales y niveles son PROVISIONALES hasta que el
-# socio formador los confirme (decisión 5 de AVANCE_2_PLAN.md): si cambian, cambian estos esperados.
+# socio formador los confirme (decisión 5 de docs/planeacion/AVANCE_2_PLAN.md): si cambian, cambian estos esperados.
 # Los valores del escenario 4 se calcularon con un script aparte (eval/calculo_independiente_montos.py) que no
 # importa el detector.
 #
