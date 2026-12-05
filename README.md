@@ -244,3 +244,9 @@ Los resultados de las corridas usadas en el análisis están en [eval/results/](
 
 El historial completo de cambios está en los commits y pull requests del repositorio. La rama
 `integracion-demo` reúne la versión integrada de todos los frentes.
+
+## Notas adicionales
+
+El historial de commits no refleja por completo la participación de todo el equipo. Algunos integrantes tuvieron problemas técnicos con GitHub: en ciertos casos abrieron pull requests que no se pudieron integrar, y en otros compartieron su trabajo directamente para que otro integrante lo subiera al repositorio. Por eso esas aportaciones aparecen bajo el nombre de quien hizo el commit y no de quien las desarrolló.
+
+Esto no significa que esos integrantes no hayan participado; todos contribuyeron al proyecto.
